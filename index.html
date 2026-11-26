@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BBF101E Vize – Çıkmış Sorular</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #f3f4f6; color: #111; }
+  header { background: #1e3a8a; color: #fff; padding: 18px 16px; text-align: center; }
+  header h1 { margin: 0; font-size: 20px; }
+  header p { margin: 6px 0 0; font-size: 14px; opacity: .85; }
+  main { max-width: 760px; margin: 0 auto; padding: 12px; }
+  h2 { font-size: 16px; margin: 24px 4px 8px; color: #1e3a8a; }
+  .soru { background: #fff; border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .baslik { display: flex; justify-content: space-between; align-items: center; }
+  .no { font-weight: 700; font-size: 17px; }
+  .sayi { font-size: 13px; color: #666; }
+  .kayit { border-left: 3px solid #93c5fd; background: #f8fafc; padding: 8px 10px; margin-top: 8px; border-radius: 4px; white-space: pre-wrap; font-size: 14px; }
+  .kayit .siklar { margin-top: 4px; }
+  .kayit .alt { color: #666; font-size: 12px; margin-top: 4px; }
+  .dogru { font-weight: 700; color: #15803d; }
+  button { font: inherit; cursor: pointer; border: 0; border-radius: 6px; padding: 8px 14px; }
+  .ekle-btn { background: #e0e7ff; color: #1e3a8a; margin-top: 8px; }
+  .kaydet { background: #1e3a8a; color: #fff; }
+  .iptal { background: #e5e7eb; }
+  form { margin-top: 10px; display: none; }
+  form.acik { display: block; }
+  textarea, input[type=text] { width: 100%; font: inherit; padding: 8px; border: 1px solid #ccc; border-radius: 6px; margin-bottom: 6px; }
+  textarea { min-height: 70px; resize: vertical; }
+  .sik { display: flex; align-items: center; gap: 6px; }
+  .sik b { width: 18px; }
+  .cevap { margin: 6px 0 10px; font-size: 14px; }
+  .cevap label { margin-right: 10px; white-space: nowrap; }
+  .butonlar { display: flex; gap: 8px; }
+  #durum { text-align: center; color: #666; padding: 20px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>BBF101E Vize – Çıkmış Sorular</h1>
+  <p>Hatırladığın soruyu numarasına yaz. Başkası da aynı soruya kendi hatırladığını ekleyebilir.</p>
+</header>
+<main>
+  <div id="durum">Yükleniyor…</div>
+  <div id="liste"></div>
+</main>
+
+<script>
+const SUPABASE_URL = "https://fhnegpgzmtzxighionzj.supabase.co";
+const SUPABASE_KEY = "sb_publishable_tF6je3YMoefhjDRm9VXNtA_jz5_uqBY";
+const API = SUPABASE_URL + "/rest/v1/sorular";
+const HEADERS = { apikey: SUPABASE_KEY, "Content-Type": "application/json" };
+
+const tur = no => (no >= 41 && no <= 50) ? "dy" : "sikli";
+let kayitlar = [];
+
+function el(tag, attrs = {}, ...cocuklar) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") e.className = v; else if (k.startsWith("on")) e[k] = v; else e.setAttribute(k, v);
+  }
+  for (const c of cocuklar) if (c != null) e.append(c);
+  return e;
+}
+
+async function yukle() {
+  const r = await fetch(API + "?select=*&order=created_at.asc", { headers: HEADERS });
+  if (!r.ok) throw new Error("Veriler alınamadı");
+  kayitlar = await r.json();
+}
+
+function kayitGoster(k) {
+  const d = el("div", { class: "kayit" });
+  d.append(k.metin || "(soru metni yok)");
+  if (tur(k.soru_no) === "sikli" && (k.a || k.b || k.c || k.d)) {
+    const s = el("div", { class: "siklar" });
+    for (const h of ["A", "B", "C", "D"]) {
+      const metin = k[h.toLowerCase()];
+      if (!metin) continue;
+      const satir = el("div", {}, `${h}) ${metin}`);
+      if (k.cevap === h) satir.className = "dogru";
+      s.append(satir);
+    }
+    d.append(s);
+  }
+  d.append(el("div", { class: "alt" },
+    "Cevap: " + (k.cevap || "?") + (k.isim ? " · " + k.isim : "")));
+  return d;
+}
+
+function formOlustur(no) {
+  const f = el("form");
+  f.append(el("textarea", { name: "metin", placeholder: "Soruyu hatırladığın kadarıyla yaz…" }));
+  if (tur(no) === "sikli") {
+    for (const h of ["A", "B", "C", "D"])
+      f.append(el("div", { class: "sik" }, el("b", {}, h + ")"), el("input", { type: "text", name: h.toLowerCase(), placeholder: h + " şıkkı" })));
+  }
+  const secenekler = tur(no) === "sikli" ? ["A", "B", "C", "D", "Bilmiyorum"] : ["Doğru", "Yanlış", "Bilmiyorum"];
+  const c = el("div", { class: "cevap" }, "Cevap: ");
+  for (const s of secenekler)
+    c.append(el("label", {}, el("input", { type: "radio", name: "cevap", value: s === "Bilmiyorum" ? "" : s }), " " + s));
+  f.append(c);
+  const isim = el("input", { type: "text", name: "isim", placeholder: "Adın (isteğe bağlı)" });
+  isim.value = localStorage.getItem("isim") || "";
+  f.append(isim);
+  f.append(el("div", { class: "butonlar" },
+    el("button", { type: "submit", class: "kaydet" }, "Kaydet"),
+    el("button", { type: "button", class: "iptal", onclick: () => f.classList.remove("acik") }, "Vazgeç")));
+
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const v = Object.fromEntries(new FormData(f));
+    const veri = { soru_no: no, metin: (v.metin || "").trim(), a: (v.a || "").trim(), b: (v.b || "").trim(),
+                   c: (v.c || "").trim(), d: (v.d || "").trim(), cevap: v.cevap || "", isim: (v.isim || "").trim() };
+    if (!veri.metin && !veri.a && !veri.b && !veri.c && !veri.d && !veri.cevap) { alert("Boş kayıt gönderilemez."); return; }
+    localStorage.setItem("isim", veri.isim);
+    const btn = f.querySelector(".kaydet");
+    btn.disabled = true; btn.textContent = "Kaydediliyor…";
+    const r = await fetch(API, { method: "POST", headers: { ...HEADERS, Prefer: "return=minimal" }, body: JSON.stringify(veri) });
+    btn.disabled = false; btn.textContent = "Kaydet";
+    if (!r.ok) { alert("Kaydedilemedi, tekrar dene."); return; }
+    await yukle();
+    ciz();
+  };
+  return f;
+}
+
+function ciz() {
+  const liste = document.getElementById("liste");
+  liste.innerHTML = "";
+  const bolumler = [[1, 40, "1–40 · Çoktan seçmeli"], [41, 50, "41–50 · Doğru / Yanlış"], [51, 55, "51–55 · Çoktan seçmeli"]];
+  for (const [bas, son, ad] of bolumler) {
+    liste.append(el("h2", {}, ad));
+    for (let no = bas; no <= son; no++) {
+      const buSoru = kayitlar.filter(k => k.soru_no === no);
+      const kart = el("div", { class: "soru", id: "s" + no });
+      kart.append(el("div", { class: "baslik" },
+        el("span", { class: "no" }, no + ". soru"),
+        el("span", { class: "sayi" }, buSoru.length ? buSoru.length + " kayıt" : "henüz yok")));
+      for (const k of buSoru) kart.append(kayitGoster(k));
+      const form = formOlustur(no);
+      kart.append(el("button", { class: "ekle-btn", onclick: () => form.classList.add("acik") },
+        buSoru.length ? "+ Ekle / tamamla" : "+ Bu soruyu yaz"));
+      kart.append(form);
+      liste.append(kart);
+    }
+  }
+}
+
+yukle().then(() => { document.getElementById("durum").remove(); ciz(); })
+       .catch(() => { document.getElementById("durum").textContent = "Bağlantı hatası, sayfayı yenile."; });
+</script>
+</body>
+</html>
