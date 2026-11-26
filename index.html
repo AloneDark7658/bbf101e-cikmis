@@ -93,6 +93,7 @@ function kayitGoster(k) {
 // k verilirse o kaydı düzenleyen form, verilmezse yeni kayıt formu
 function formOlustur(no, k = null) {
   const f = el("form");
+  const ilkSayi = kayitlar.filter(x => x.soru_no === no).length;
   const metin = el("textarea", { name: "metin", placeholder: "Soruyu hatırladığın kadarıyla yaz…" });
   if (k) metin.value = k.metin;
   f.append(metin);
@@ -124,24 +125,36 @@ function formOlustur(no, k = null) {
     if (!veri.metin && !veri.a && !veri.b && !veri.c && !veri.d && !veri.cevap) { alert("Boş kayıt gönderilemez."); return; }
     const btn = f.querySelector(".kaydet");
     btn.disabled = true; btn.textContent = "Kaydediliyor…";
-    let r;
+    // Yeni kayıt ekler. atla=true ise ve bu soru doluysa sıradaki boş soruya yazılır.
+    const ekle = async (atla) => {
+      const r = await fetch(SUPABASE_URL + "/rest/v1/rpc/soru_ekle", { method: "POST", headers: HEADERS,
+        body: JSON.stringify({ p_no: no, p_metin: veri.metin, p_a: veri.a, p_b: veri.b, p_c: veri.c, p_d: veri.d, p_cevap: veri.cevap, p_atla: atla }) });
+      return r.ok ? await r.json() : null;   // kaydedildiği soru no
+    };
+    let hata = false, kaydedilenNo = no;
     if (k) {
       delete veri.soru_no;
       // sadece biz açtıktan sonra kimse değiştirmediyse güncelle
-      r = await fetch(API + "?id=eq." + k.id + "&updated_at=eq." + encodeURIComponent(k.updated_at),
+      const r = await fetch(API + "?id=eq." + k.id + "&updated_at=eq." + encodeURIComponent(k.updated_at),
         { method: "PATCH", headers: { ...HEADERS, Prefer: "return=representation" }, body: JSON.stringify(veri) });
-      if (r.ok && (await r.json()).length === 0) {
-        btn.disabled = false; btn.textContent = "Kaydet";
-        alert("Bu kaydı sen düzenlerken başkası değiştirdi. Sayfa güncel haliyle yenilenecek, tekrar dene.");
-        await yukle(); ciz(); return;
+      if (!r.ok) hata = true;
+      else if ((await r.json()).length === 0) {
+        // başkası aynı anda düzenlemiş: seninki kaybolmasın, sıradaki boş soruya eklensin
+        kaydedilenNo = await ekle(true);
+        if (kaydedilenNo == null) hata = true;
       }
     } else {
-      r = await fetch(API, { method: "POST", headers: { ...HEADERS, Prefer: "return=minimal" }, body: JSON.stringify(veri) });
+      // form açıldığında soru boştuysa ve bu arada biri doldurduysa sıradakine geç
+      kaydedilenNo = await ekle(ilkSayi === 0);
+      if (kaydedilenNo == null) hata = true;
     }
     btn.disabled = false; btn.textContent = "Kaydet";
-    if (!r.ok) { alert("Kaydedilemedi, tekrar dene."); return; }
+    if (hata) { alert("Kaydedilemedi, tekrar dene."); return; }
+    if (kaydedilenNo !== no)
+      alert(`${no}. soruyu aynı anda başkası doldurdu. Seninki ${kaydedilenNo}. soruya kaydedildi.`);
     await yukle();
     ciz();
+    if (kaydedilenNo !== no) document.getElementById("s" + kaydedilenNo)?.scrollIntoView({ behavior: "smooth" });
   };
   return f;
 }
