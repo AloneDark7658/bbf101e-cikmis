@@ -22,6 +22,7 @@
   .dogru { font-weight: 700; color: #15803d; }
   button { font: inherit; cursor: pointer; border: 0; border-radius: 6px; padding: 8px 14px; }
   .ekle-btn { background: #e0e7ff; color: #1e3a8a; margin-top: 8px; }
+  .duzenle-btn { background: #fff; border: 1px solid #cbd5e1; color: #1e3a8a; padding: 4px 10px; font-size: 13px; margin-top: 6px; }
   .kaydet { background: #1e3a8a; color: #fff; }
   .iptal { background: #e5e7eb; }
   form { margin-top: 10px; display: none; }
@@ -89,21 +90,31 @@ function kayitGoster(k) {
   return d;
 }
 
-function formOlustur(no) {
+// k verilirse o kaydı düzenleyen form, verilmezse yeni kayıt formu
+function formOlustur(no, k = null) {
   const f = el("form");
-  f.append(el("textarea", { name: "metin", placeholder: "Soruyu hatırladığın kadarıyla yaz…" }));
+  const metin = el("textarea", { name: "metin", placeholder: "Soruyu hatırladığın kadarıyla yaz…" });
+  if (k) metin.value = k.metin;
+  f.append(metin);
   if (tur(no) === "sikli") {
-    for (const h of ["A", "B", "C", "D"])
-      f.append(el("div", { class: "sik" }, el("b", {}, h + ")"), el("input", { type: "text", name: h.toLowerCase(), placeholder: h + " şıkkı" })));
+    for (const h of ["A", "B", "C", "D"]) {
+      const inp = el("input", { type: "text", name: h.toLowerCase(), placeholder: h + " şıkkı" });
+      if (k) inp.value = k[h.toLowerCase()];
+      f.append(el("div", { class: "sik" }, el("b", {}, h + ")"), inp));
+    }
   }
   const secenekler = tur(no) === "sikli" ? ["A", "B", "C", "D", "Bilmiyorum"] : ["Doğru", "Yanlış", "Bilmiyorum"];
   const c = el("div", { class: "cevap" }, "Cevap: ");
-  for (const s of secenekler)
-    c.append(el("label", {}, el("input", { type: "radio", name: "cevap", value: s === "Bilmiyorum" ? "" : s }), " " + s));
+  for (const s of secenekler) {
+    const deger = s === "Bilmiyorum" ? "" : s;
+    const r = el("input", { type: "radio", name: "cevap", value: deger });
+    if (k && k.cevap === deger) r.checked = true;
+    c.append(el("label", {}, r, " " + s));
+  }
   f.append(c);
   f.append(el("div", { class: "butonlar" },
     el("button", { type: "submit", class: "kaydet" }, "Kaydet"),
-    el("button", { type: "button", class: "iptal", onclick: () => f.classList.remove("acik") }, "Vazgeç")));
+    el("button", { type: "button", class: "iptal", onclick: () => { f.classList.remove("acik"); f.vazgec?.(); } }, "Vazgeç")));
 
   f.onsubmit = async (e) => {
     e.preventDefault();
@@ -113,7 +124,20 @@ function formOlustur(no) {
     if (!veri.metin && !veri.a && !veri.b && !veri.c && !veri.d && !veri.cevap) { alert("Boş kayıt gönderilemez."); return; }
     const btn = f.querySelector(".kaydet");
     btn.disabled = true; btn.textContent = "Kaydediliyor…";
-    const r = await fetch(API, { method: "POST", headers: { ...HEADERS, Prefer: "return=minimal" }, body: JSON.stringify(veri) });
+    let r;
+    if (k) {
+      delete veri.soru_no;
+      // sadece biz açtıktan sonra kimse değiştirmediyse güncelle
+      r = await fetch(API + "?id=eq." + k.id + "&updated_at=eq." + encodeURIComponent(k.updated_at),
+        { method: "PATCH", headers: { ...HEADERS, Prefer: "return=representation" }, body: JSON.stringify(veri) });
+      if (r.ok && (await r.json()).length === 0) {
+        btn.disabled = false; btn.textContent = "Kaydet";
+        alert("Bu kaydı sen düzenlerken başkası değiştirdi. Sayfa güncel haliyle yenilenecek, tekrar dene.");
+        await yukle(); ciz(); return;
+      }
+    } else {
+      r = await fetch(API, { method: "POST", headers: { ...HEADERS, Prefer: "return=minimal" }, body: JSON.stringify(veri) });
+    }
     btn.disabled = false; btn.textContent = "Kaydet";
     if (!r.ok) { alert("Kaydedilemedi, tekrar dene."); return; }
     await yukle();
@@ -134,7 +158,13 @@ function ciz() {
       kart.append(el("div", { class: "baslik" },
         el("span", { class: "no" }, no + ". soru"),
         el("span", { class: "sayi" }, buSoru.length ? buSoru.length + " kayıt" : "henüz yok")));
-      for (const k of buSoru) kart.append(kayitGoster(k));
+      for (const k of buSoru) {
+        const kutu = kayitGoster(k);
+        const duzForm = formOlustur(no, k);
+        duzForm.vazgec = () => { kutu.style.display = ""; };
+        kutu.append(el("button", { class: "duzenle-btn", onclick: () => { kutu.style.display = "none"; duzForm.classList.add("acik"); } }, "✏️ Düzenle"));
+        kart.append(kutu, duzForm);
+      }
       const form = formOlustur(no);
       kart.append(el("button", { class: "ekle-btn", onclick: () => form.classList.add("acik") },
         buSoru.length ? "+ Ekle / tamamla" : "+ Bu soruyu yaz"));
@@ -143,6 +173,12 @@ function ciz() {
     }
   }
 }
+
+// açık form yoksa her 20 saniyede yeni kayıtları getir
+setInterval(async () => {
+  if (document.querySelector("form.acik")) return;
+  try { await yukle(); ciz(); } catch {}
+}, 20000);
 
 yukle().then(() => { document.getElementById("durum").remove(); ciz(); })
        .catch(() => { document.getElementById("durum").textContent = "Bağlantı hatası, sayfayı yenile."; });
