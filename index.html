@@ -85,7 +85,7 @@ function kayitGoster(k) {
     d.append(s);
   }
   d.append(el("div", { class: "alt" },
-    "Cevap: " + (k.cevap || "?") + (k.isim ? " · " + k.isim : "")));
+    "Cevap: " + (k.cevap || "?")));
   return d;
 }
 
@@ -101,9 +101,6 @@ function formOlustur(no) {
   for (const s of secenekler)
     c.append(el("label", {}, el("input", { type: "radio", name: "cevap", value: s === "Bilmiyorum" ? "" : s }), " " + s));
   f.append(c);
-  const isim = el("input", { type: "text", name: "isim", placeholder: "Adın (isteğe bağlı)" });
-  isim.value = localStorage.getItem("isim") || "";
-  f.append(isim);
   f.append(el("div", { class: "butonlar" },
     el("button", { type: "submit", class: "kaydet" }, "Kaydet"),
     el("button", { type: "button", class: "iptal", onclick: () => f.classList.remove("acik") }, "Vazgeç")));
@@ -112,9 +109,8 @@ function formOlustur(no) {
     e.preventDefault();
     const v = Object.fromEntries(new FormData(f));
     const veri = { soru_no: no, metin: (v.metin || "").trim(), a: (v.a || "").trim(), b: (v.b || "").trim(),
-                   c: (v.c || "").trim(), d: (v.d || "").trim(), cevap: v.cevap || "", isim: (v.isim || "").trim() };
+                   c: (v.c || "").trim(), d: (v.d || "").trim(), cevap: v.cevap || "" };
     if (!veri.metin && !veri.a && !veri.b && !veri.c && !veri.d && !veri.cevap) { alert("Boş kayıt gönderilemez."); return; }
-    localStorage.setItem("isim", veri.isim);
     const btn = f.querySelector(".kaydet");
     btn.disabled = true; btn.textContent = "Kaydediliyor…";
     const r = await fetch(API, { method: "POST", headers: { ...HEADERS, Prefer: "return=minimal" }, body: JSON.stringify(veri) });
