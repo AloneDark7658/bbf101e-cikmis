@@ -1,0 +1,41 @@
+name: PDF derle
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pdf-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  derle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: LaTeX derle
+        uses: xu-cheng/latex-action@v3
+        with:
+          root_file: cikmis-sorular.tex
+
+      - name: PDF'i indirilebilir yap (Actions sekmesi)
+        uses: actions/upload-artifact@v4
+        with:
+          name: cikmis-sorular-pdf
+          path: cikmis-sorular.pdf
+
+      - name: PDF'i "son-surum" release'ine yükle (sabit link)
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: son-surum
+          name: Son PDF
+          body: Her değişiklikte otomatik güncellenir.
+          files: cikmis-sorular.pdf
+          make_latest: true

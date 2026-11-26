@@ -1,0 +1,152 @@
+% ============================================================
+%  cikmis.sty  --  Soru dosyalarinin kullandigi komutlar
+%  Bu dosyayi degistirmene gerek yok. Sorular sorular/ klasorunde.
+% ============================================================
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{cikmis}
+
+\RequirePackage[T1]{fontenc}
+\RequirePackage[utf8]{inputenc}
+\RequirePackage[turkish,shorthands=off]{babel}
+\RequirePackage{lmodern}
+\RequirePackage[a4paper,margin=2cm]{geometry}
+\RequirePackage{amsmath,amssymb}
+\RequirePackage{graphicx}
+\RequirePackage{enumitem}
+\RequirePackage{xcolor}
+\RequirePackage{ifthen}
+\RequirePackage{etoolbox}
+\RequirePackage{needspace}
+\RequirePackage[hidelinks]{hyperref}
+
+\setlength{\parindent}{0pt}
+
+% ---------- Renkler ----------
+\definecolor{renk@tamam}{HTML}{8FD694}
+\definecolor{renk@eksik}{HTML}{FFC46B}
+\definecolor{renk@bos}{HTML}{E6E6E6}
+
+% ---------- Bolum / dosya bilgisi (ana dosya ayarlar) ----------
+\newcommand{\soru@bolum}{0}
+\newcommand{\soru@slot}{00}
+% \soruyukle{bolum}{dosya no}  ->  sorular/bolum<b>/<nn>.tex
+\newcommand{\soruyukle}[2]{%
+  \gdef\soru@bolum{#1}\gdef\soru@slot{#2}%
+  \input{sorular/bolum#1/#2}}
+
+% ---------- Durum ----------
+% \durum{eksik} / \durum{tamam}   (soru metni bossa otomatik "bos" sayilir)
+\newcommand{\soru@durum}{eksik}
+\newcommand{\durum}[1]{%
+  \ifthenelse{\equal{#1}{tamam}}{\gdef\soru@durum{tamam}}{\gdef\soru@durum{eksik}}}
+
+\newcommand{\durumrozet}[1]{%
+  \ifthenelse{\equal{#1}{tamam}}%
+    {\colorbox{renk@tamam}{\scriptsize\sffamily\bfseries TAMAM}}%
+    {\colorbox{renk@eksik}{\scriptsize\sffamily\bfseries EKSİK}}}
+
+% ---------- Sinavdaki numara (biliniyorsa) ----------
+\newcommand{\soru@sinavno}{}
+\newcommand{\sinavno}[1]{\gdef\soru@sinavno{#1}}
+
+\newcommand{\henuzyok}[1]{{\color{gray}\itshape #1}}
+
+% ---------- Bos soru atlama ----------
+% Soru metni bos olan dosyalar PDF'te gosterilmez (sadece tabloda gri kutu).
+\newif\ifsoru@atla
+\newcommand{\soru@goster}{%
+  \ifsoru@atla\expandafter\@gobble\else\expandafter\@firstofone\fi}
+
+% ---------- Soru ----------
+% \soru{soru metni}
+\newcommand{\soru}[1]{%
+  \ifblank{#1}%
+    {\global\soru@atlatrue\def\soru@d{bos}}%
+    {\global\soru@atlafalse\edef\soru@d{\soru@durum}}%
+  \immediate\write\@auxout{%
+    \string\global\string\@namedef{durum@\soru@bolum-\soru@slot}{\soru@d}}%
+  \soru@goster{%
+    \par\Needspace{8\baselineskip}%
+    \medskip{\color{gray!40}\hrule}\medskip
+    \hypertarget{soru\soru@bolum-\soru@slot}{}%
+    {\large\bfseries \soru@bolum-\soru@slot}%
+    \expandafter\ifblank\expandafter{\soru@sinavno}{}%
+      {\quad{\small (sınavdaki no: \textbf{\soru@sinavno})}}%
+    \hfill{\scriptsize\ttfamily\color{gray}sorular/bolum\soru@bolum/\soru@slot.tex}%
+    \enspace\durumrozet{\soru@d}\par\smallskip
+    #1\par}%
+  \gdef\soru@durum{eksik}\gdef\soru@sinavno{}}
+
+% ---------- Siklar ----------
+% \siklar{A}{B}{C}{D}  -- bos birakilan sik "?" olarak gorunur
+\newcommand{\sik@yaz}[1]{\ifblank{#1}{\henuzyok{?}}{#1}}
+\newcommand{\siklar}[4]{\soru@goster{%
+  \begin{enumerate}[label=\textbf{\Alph*)},leftmargin=2.2em,itemsep=2pt,topsep=4pt]
+    \item \sik@yaz{#1}
+    \item \sik@yaz{#2}
+    \item \sik@yaz{#3}
+    \item \sik@yaz{#4}
+  \end{enumerate}}}
+
+% ---------- Cevap ----------
+% \cevap{B}  /  \cevap{Doğru}  /  \cevap{?}
+\newcommand{\cevap}[1]{\soru@goster{%
+  \par\smallskip
+  \edef\cevap@a{\detokenize{#1}}\edef\cevap@q{\detokenize{?}}%
+  \ifblank{#1}{\let\cevap@a\cevap@q}{}%
+  \ifx\cevap@a\cevap@q
+    \colorbox{gray!15}{\sffamily\small Cevap: \textbf{?} \henuzyok{(bilinmiyor)}}%
+  \else
+    \colorbox{renk@tamam!50}{\sffamily\small Cevap: \textbf{#1}}%
+  \fi
+  \par}}
+
+% ---------- Notlar ----------
+\newcommand{\notlar}[1]{\soru@goster{%
+  \ifblank{#1}{}{%
+    \par\smallskip
+    {\small\color{gray!60!black}\textbf{Not:} \itshape #1}\par}}}
+
+% ---------- Bolum basligi ----------
+% \bolum{no}{tur}{sinavdaki aralik}
+\newcommand{\bolum}[3]{%
+  \section*{Bölüm #1 --- #2 \normalfont\large(sınavda #3)}}
+
+% ---------- Bastaki durum tablosu ----------
+\newcounter{bulunansay}\newcounter{tamamsay}
+\newcount\dt@n \newcount\dt@c
+
+\newcommand{\durumkutu}[2]{% #1 bolum, #2 dosya no (01, 02, ...)
+  \@ifundefined{durum@#1-#2}{\def\dt@d{bos}}{\edef\dt@d{\csname durum@#1-#2\endcsname}}%
+  \ifthenelse{\equal{\dt@d}{tamam}}%
+    {\def\dt@renk{renk@tamam}\stepcounter{bulunansay}\stepcounter{tamamsay}}{%
+  \ifthenelse{\equal{\dt@d}{eksik}}%
+    {\def\dt@renk{renk@eksik}\stepcounter{bulunansay}}%
+    {\def\dt@renk{renk@bos}}}%
+  \ifthenelse{\equal{\dt@d}{bos}}%
+    {\fcolorbox{gray!50}{\dt@renk}{\makebox[1.6em]{\sffamily\scriptsize\color{gray}#2}}}%
+    {\hyperlink{soru#1-#2}{\fcolorbox{gray!60}{\dt@renk}{\makebox[1.6em]{\sffamily\scriptsize\bfseries #2}}}}%
+  \hspace{2pt}}
+
+% \bolumtablo{bolum}{dosya sayisi}{satir basina kutu}{baslik}
+\newcommand{\bolumtablo}[4]{%
+  \setcounter{bulunansay}{0}\setcounter{tamamsay}{0}%
+  \par\medskip\noindent{\sffamily\bfseries Bölüm #1}\enspace{\small #4}\par\smallskip
+  \noindent
+  \dt@n=1 \dt@c=0
+  \@whilenum\dt@n<\numexpr#2+1\relax\do{%
+    \edef\dt@tmp{\ifnum\dt@n<10 0\fi\the\dt@n}%
+    \edef\dt@cagir{\noexpand\durumkutu{#1}{\dt@tmp}}\dt@cagir
+    \advance\dt@c by 1
+    \ifnum\dt@c=#3 \ifnum\dt@n<#2 \par\smallskip\noindent\fi \dt@c=0 \fi
+    \advance\dt@n by 1 }%
+  \par\smallskip\noindent
+  {\sffamily\small \thebulunansay/#2 soru bulundu, \thetamamsay\ tanesi tamam}\par}
+
+\newcommand{\renkaciklamasi}{%
+  \par\smallskip\noindent{\sffamily\scriptsize
+    \fcolorbox{gray!60}{renk@bos}{\strut\ boş dosya } \enspace
+    \fcolorbox{gray!60}{renk@eksik}{\strut\ eksik } \enspace
+    \fcolorbox{gray!60}{renk@tamam}{\strut\ tamam }}\par}
+
+\endinput
