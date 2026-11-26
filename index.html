@@ -23,6 +23,7 @@
   button { font: inherit; cursor: pointer; border: 0; border-radius: 6px; padding: 8px 14px; }
   .ekle-btn { background: #e0e7ff; color: #1e3a8a; margin-top: 8px; }
   .duzenle-btn { background: #fff; border: 1px solid #cbd5e1; color: #1e3a8a; padding: 4px 10px; font-size: 13px; margin-top: 6px; }
+  .sil-btn { color: #b91c1c; }
   .kaydet { background: #1e3a8a; color: #fff; }
   .iptal { background: #e5e7eb; }
   form { margin-top: 10px; display: none; }
@@ -66,7 +67,7 @@ function el(tag, attrs = {}, ...cocuklar) {
 }
 
 async function yukle() {
-  const r = await fetch(API + "?select=*&order=created_at.asc", { headers: HEADERS });
+  const r = await fetch(API + "?select=*&silindi=eq.false&order=created_at.asc", { headers: HEADERS });
   if (!r.ok) throw new Error("Veriler alınamadı");
   kayitlar = await r.json();
 }
@@ -159,6 +160,14 @@ function formOlustur(no, k = null) {
   return f;
 }
 
+async function sil(k) {
+  if (!confirm(`${k.soru_no}. sorudaki bu kayıt silinsin mi?`)) return;
+  const r = await fetch(API + "?id=eq." + k.id, { method: "PATCH", headers: { ...HEADERS, Prefer: "return=minimal" }, body: JSON.stringify({ silindi: true }) });
+  if (!r.ok) { alert("Silinemedi, tekrar dene."); return; }
+  await yukle();
+  ciz();
+}
+
 function ciz() {
   const liste = document.getElementById("liste");
   liste.innerHTML = "";
@@ -175,13 +184,16 @@ function ciz() {
         const kutu = kayitGoster(k);
         const duzForm = formOlustur(no, k);
         duzForm.vazgec = () => { kutu.style.display = ""; };
-        kutu.append(el("button", { class: "duzenle-btn", onclick: () => { kutu.style.display = "none"; duzForm.classList.add("acik"); } }, "✏️ Düzenle"));
+        kutu.append(el("div", { class: "butonlar" },
+          el("button", { class: "duzenle-btn", onclick: () => { kutu.style.display = "none"; duzForm.classList.add("acik"); } }, "✏️ Düzenle"),
+          el("button", { class: "duzenle-btn sil-btn", onclick: () => sil(k) }, "🗑️ Sil")));
         kart.append(kutu, duzForm);
       }
-      const form = formOlustur(no);
-      kart.append(el("button", { class: "ekle-btn", onclick: () => form.classList.add("acik") },
-        buSoru.length ? "+ Ekle / tamamla" : "+ Bu soruyu yaz"));
-      kart.append(form);
+      if (buSoru.length === 0) {
+        const form = formOlustur(no);
+        kart.append(el("button", { class: "ekle-btn", onclick: () => form.classList.add("acik") }, "+ Bu soruyu yaz"));
+        kart.append(form);
+      }
       liste.append(kart);
     }
   }
